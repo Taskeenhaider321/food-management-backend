@@ -178,6 +178,7 @@ export class RbacService {
         'EP_PATCH_SUPPLIERS_ID_EVALUATION',
         'EP_PATCH_SUPPLIERS_ID_APPROVE',
         'EP_PATCH_SUPPLIERS_ID_CERTIFICATIONS',
+        'EP_PATCH_SUPPLIERS_ID',
       ],
     );
 

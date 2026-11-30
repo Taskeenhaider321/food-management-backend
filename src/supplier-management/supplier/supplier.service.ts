@@ -1,12 +1,17 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { Supplier, SupplierDocument } from './schemas/supplier.schema';
+import {
+  Supplier,
+  SupplierCertificationEntry,
+  SupplierDocument,
+} from './schemas/supplier.schema';
 import { CreateSupplierDto } from './dtos/create-supplier.dto';
 import { ProfileService } from '../../admin-management/profile/profile.service';
 import { UserService } from '../../admin-management/users/user.service';
@@ -34,7 +39,14 @@ import {
   riskLevelFromWeightedScore,
   validateCertificationsForApproval,
 } from './utils/supplier-evaluation.util';
-import { assertActorMayAccessCompany } from '../../auth/utils/request-actor.util';
+import {
+  UpdateSupplierCertificationDto,
+  UpdateSupplierDto,
+} from './dtos/update-supplier.dto';
+import {
+  assertActorMayAccessCompany,
+  isSuperAdminActor,
+} from '../../auth/utils/request-actor.util';
 
 const supplierPopulate = [
   { path: 'companyId' },
@@ -320,6 +332,232 @@ export class SupplierService {
     }
     this.assertActorMayAccessSupplier(actor, supplier);
     return { status: true, data: supplier };
+  }
+
+  async update(
+    id: string,
+    dto: UpdateSupplierDto,
+    actor: any,
+  ): Promise<{ status: boolean; message: string; data: SupplierDocument }> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid supplier id');
+    }
+    const supplier = await this.supplierModel.findById(id).exec();
+    if (!supplier) {
+      throw new NotFoundException('Supplier not found.');
+    }
+    await this.assertActorMayEditSupplier(actor, supplier);
+
+    // Everything is applied to one document and persisted by a single save(),
+    // so a validation or database failure leaves the stored record untouched.
+    const complianceChanges: string[] = [];
+    if (dto.supplierName != null) {
+      supplier.supplierName = dto.supplierName;
+    }
+    if (dto.supplierType != null) supplier.supplierType = dto.supplierType;
+    if (dto.riskCategory != null) supplier.riskCategory = dto.riskCategory;
+    if (dto.contactPerson != null) {
+      supplier.contactPerson = dto.contactPerson.trim() || undefined;
+    }
+    if (dto.contactNo != null) {
+      supplier.contactNo = this.cleanList(dto.contactNo);
+    }
+    const products = dto.productServiceOffered ?? dto.products;
+    if (products != null) {
+      const next = this.cleanList(products);
+      const key = (list: string[]) =>
+        JSON.stringify(this.cleanList(list).sort());
+      if (key(next) !== key(supplier.productServiceOffered ?? [])) {
+        complianceChanges.push('products');
+        supplier.productServiceOffered = next;
+      }
+    }
+    if (dto.address != null) {
+      const current = supplier.address;
+      const next = dto.address;
+      const merge = (incoming?: string | null, stored?: string) =>
+        incoming == null ? stored : incoming.trim() || undefined;
+      supplier.address = {
+        line1: merge(next.line1, current?.line1),
+        line2: merge(next.line2, current?.line2),
+        city: merge(next.city, current?.city),
+        provinceState: merge(next.provinceState, current?.provinceState),
+        postalCode: merge(next.postalCode, current?.postalCode),
+        country: merge(next.country, current?.country),
+      };
+    }
+    if (dto.certifications != null) {
+      const stored = supplier.certifications ?? [];
+      const next = this.mergeCertifications(dto.certifications, stored);
+      if (this.certificationsDiffer(stored, next)) {
+        complianceChanges.push('certifications');
+        supplier.certifications = next;
+      }
+    }
+    if (supplier.isModified('supplierName')) complianceChanges.push('name');
+    if (supplier.isModified('supplierType')) complianceChanges.push('type');
+    if (supplier.isModified('riskCategory')) complianceChanges.push('risk');
+
+    let sentBackForReview = false;
+    if (supplier.isModified()) {
+      sentBackForReview =
+        complianceChanges.length > 0 && this.resetApproval(supplier);
+      this.appendReviewHistory(supplier, {
+        action: 'updated',
+        by: this.actorLabel(actor),
+        note: sentBackForReview
+          ? `Re-review required. Changed: ${complianceChanges.join(', ')}.`
+          : undefined,
+      });
+      await supplier.save();
+    }
+
+    const populated = await this.supplierModel
+      .findById(supplier._id)
+      .populate([
+        { path: 'companyId' },
+        { path: 'departmentId' },
+        {
+          path: 'profileId',
+          populate: { path: 'userId', select: '-password' },
+        },
+      ])
+      .exec();
+
+    return {
+      status: true,
+      message: sentBackForReview
+        ? 'Supplier updated and sent back for review.'
+        : 'Supplier updated successfully.',
+      data: populated ?? supplier,
+    };
+  }
+
+  private actorLabel(actor: any): string {
+    return actor?.name || actor?.userName || actor?.email || 'Unknown';
+  }
+
+  /**
+   * Withdraws an existing approval after a compliance change. Other statuses
+   * are left alone: an edit must not lift a hold, rejection or return.
+   */
+  private resetApproval(supplier: SupplierDocument): boolean {
+    if (
+      supplier.approvalStatus !== 'approved' &&
+      supplier.workflowStatus !== 'approved'
+    ) {
+      return false;
+    }
+    supplier.approvalStatus = 'pending';
+    supplier.workflowStatus = 'pending_review';
+    supplier.approvedBy = undefined;
+    supplier.approvalDate = undefined;
+    return true;
+  }
+
+  private certificationsDiffer(
+    before: SupplierCertificationEntry[],
+    after: SupplierCertificationEntry[],
+  ): boolean {
+    const key = (list: SupplierCertificationEntry[]) =>
+      JSON.stringify(
+        list
+          .map((cert) => [
+            cert.catalogueId,
+            cert.kind ?? 'certification',
+            cert.certificateNumber ?? '',
+            cert.expiryDate ? new Date(cert.expiryDate).getTime() : '',
+            cert.documentUrl ?? '',
+          ])
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      );
+    return key(before) !== key(after);
+  }
+
+  private cleanList(values: string[]): string[] {
+    return values.map((value) => value.trim()).filter(Boolean);
+  }
+
+  /**
+   * Builds the new certification list. Entries without a new document keep the
+   * stored one, along with its upload date. Replaced or removed files are never
+   * deleted from storage here.
+   */
+  private mergeCertifications(
+    incoming: UpdateSupplierCertificationDto[],
+    stored: SupplierCertificationEntry[],
+  ): SupplierCertificationEntry[] {
+    const seen = new Set<string>();
+    return incoming.map((entry) => {
+      if (seen.has(entry.catalogueId)) {
+        throw new BadRequestException(
+          `Duplicate certification "${entry.catalogueId}".`,
+        );
+      }
+      seen.add(entry.catalogueId);
+
+      const existing = stored.find(
+        (cert) => cert.catalogueId === entry.catalogueId,
+      );
+      const catalogue = findCatalogueItemById(entry.catalogueId);
+      const label =
+        entry.label ?? existing?.label ?? catalogue?.label ?? entry.catalogueId;
+
+      const documentUrl = entry.documentUrl?.trim() || existing?.documentUrl;
+      if (!documentUrl) {
+        throw new BadRequestException(
+          `A certificate document is required for "${label}".`,
+        );
+      }
+      const replaced = documentUrl !== existing?.documentUrl;
+      if (replaced && !/^https?:\/\//i.test(documentUrl)) {
+        throw new BadRequestException(
+          `Invalid certificate document URL for "${label}".`,
+        );
+      }
+
+      const expiryDate = new Date(entry.expiryDate);
+      if (Number.isNaN(expiryDate.getTime())) {
+        throw new BadRequestException(`Invalid expiry date for "${label}".`);
+      }
+
+      return {
+        catalogueId: entry.catalogueId,
+        label,
+        kind:
+          entry.kind ?? existing?.kind ?? catalogue?.kind ?? 'certification',
+        certificateNumber: entry.certificateNumber,
+        expiryDate,
+        documentUrl,
+        uploadedAt: replaced ? new Date() : existing?.uploadedAt,
+      };
+    });
+  }
+
+  /**
+   * Unlike assertActorMayAccessSupplier, fails closed: legacy rows without a
+   * companyId are matched through their department, otherwise denied.
+   */
+  private async assertActorMayEditSupplier(
+    actor: any,
+    supplier: SupplierDocument,
+  ): Promise<void> {
+    if (isSuperAdminActor(actor)) return;
+
+    let companyId = supplier.companyId;
+    if (!companyId && supplier.departmentId) {
+      const department = await this.departmentModel
+        .findById(supplier.departmentId)
+        .select('companyId')
+        .lean();
+      companyId = department?.companyId;
+    }
+    if (!companyId) {
+      throw new ForbiddenException(
+        'You may only access resources for your company',
+      );
+    }
+    assertActorMayAccessCompany(actor, String(companyId));
   }
 
   async remove(
@@ -697,7 +935,19 @@ export class SupplierService {
     }
     this.assertActorMayAccessSupplier(actor, supplier);
 
-    supplier.certifications = this.mapCertificationsFromDto(certifications);
+    const next = this.mapCertificationsFromDto(certifications);
+    const changed = this.certificationsDiffer(
+      supplier.certifications ?? [],
+      next,
+    );
+    supplier.certifications = next;
+    if (changed && this.resetApproval(supplier)) {
+      this.appendReviewHistory(supplier, {
+        action: 'updated',
+        by: this.actorLabel(actor),
+        note: 'Re-review required. Changed: certifications.',
+      });
+    }
     const updated = await supplier.save();
 
     return {

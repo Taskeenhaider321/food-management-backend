@@ -36,6 +36,7 @@ export const SUPPLIER_REVIEW_ACTIONS = [
   'rejected',
   'approved',
   'evaluation_saved',
+  'updated',
 ] as const;
 
 export type SupplierReviewAction = (typeof SUPPLIER_REVIEW_ACTIONS)[number];

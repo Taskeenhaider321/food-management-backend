@@ -21,6 +21,7 @@ import { CreateSupplierDto } from './dtos/create-supplier.dto';
 import {
   ApproveSupplierDto,
   DisapproveSupplierDto,
+  UpdateSupplierDto,
 } from './dtos/update-supplier.dto';
 import {
   ApproveSupplierByIdDto,
@@ -232,6 +233,22 @@ export class SupplierController {
       body.certifications,
       req.user,
     );
+  }
+
+  @Patch(':id')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update supplier details and certifications' })
+  @ApiParam({ name: 'id', description: 'Supplier ID' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Supplier updated successfully',
+  })
+  async update(
+    @Param('id') id: string,
+    @Body() updateSupplierDto: UpdateSupplierDto,
+    @Req() req: any,
+  ) {
+    return this.supplierService.update(id, updateSupplierDto, req.user);
   }
 
   @Get(':id')
