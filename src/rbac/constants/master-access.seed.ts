@@ -1906,6 +1906,15 @@ export const MASTER_PERMISSION_SEED = [
     path: '/suppliers/:id/certifications',
   },
   {
+    moduleKey: 'SUPPLIER_MANAGEMENT',
+    resource: 'supplier',
+    action: 'edit',
+    key: 'EP_PATCH_SUPPLIERS_ID',
+    description: 'PATCH /suppliers/:id',
+    method: 'PATCH',
+    path: '/suppliers/:id',
+  },
+  {
     moduleKey: 'COMPETENCY_MANAGEMENT',
     resource: 'employee',
     action: 'create',

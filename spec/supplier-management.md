@@ -22,6 +22,7 @@ Routes:
 | `POST` | `/suppliers` | Create supplier. |
 | `GET` | `/suppliers/all/:departmentId` | List suppliers by department. |
 | `GET` | `/suppliers/:id` | Read supplier. |
+| `PATCH` | `/suppliers/:id` | Update supplier details and certifications. |
 | `PATCH` | `/suppliers/approve` | Approve supplier. |
 | `PATCH` | `/suppliers/disapprove` | Disapprove supplier. |
 | `DELETE` | `/suppliers` | Delete supplier. |
@@ -33,5 +34,6 @@ Important behavior:
 
 - Creation checks user email uniqueness.
 - Creation and deletion run through profile transaction behavior.
+- Editing an approved supplier's name, type, products, risk or certifications returns it to `pending_review`. Contact person, contact numbers and address do not affect approval.
 - Approved suppliers cannot be disapproved again by current service rules.
 
