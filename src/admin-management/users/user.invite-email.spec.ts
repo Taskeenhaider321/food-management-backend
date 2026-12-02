@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { UserService } from './user.service';
 import { EmailService } from '../../email/email.service';
+import { runWithRequestOrigin } from '../../config/frontend-url';
 
 /**
  * Company Admin invitation + registration emails must link to the configured
@@ -182,6 +183,27 @@ describe('Emailed frontend links (FRONTEND_URL)', () => {
         }
       },
     );
+
+    it('without FRONTEND_URL on a deployed server, uses the calling frontend origin', async () => {
+      delete process.env.NODE_ENV;
+      delete process.env.FRONTEND_URL;
+      const STAGING = 'https://staging.fsq360.test';
+
+      const res = await runWithRequestOrigin(STAGING, () =>
+        service.sendCompanyAdminInvite(String(userId)),
+      );
+
+      expect(res.emailSent).toBe(true);
+      const links = hrefs(sentHtml());
+      expect(links.find((h) => h.includes('/set-password'))).toMatch(
+        new RegExp(`^${STAGING}/set-password\\?token=`),
+      );
+      expect(links).toContain(
+        `${STAGING}/signin?username=${encodeURIComponent('ada admin&co')}`,
+      );
+      expect(links).toContain(STAGING);
+      expect(sentHtml()).not.toMatch(/localhost/i);
+    });
   });
 
   describe('password setup token (unchanged behaviour)', () => {
