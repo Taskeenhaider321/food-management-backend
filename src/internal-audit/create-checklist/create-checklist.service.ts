@@ -2,10 +2,12 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { randomUUID } from 'crypto';
+import { buildFrontendUrl } from '../../config/frontend-url';
 import { Checklist } from './schemas/checklist.schema';
 import { ChecklistQuestion } from './schemas/checklist-question.schema';
 import { ResponseGroup } from './schemas/response-group.schema';
@@ -409,7 +411,15 @@ export class CreateChecklistService {
     const checklist = await this.checklistModel.findById(checklistId);
     if (!checklist) throw new NotFoundException('Checklist not found');
 
-    const link = `${process.env.FRONTEND_URL || 'http://localhost:4200'}/checklist/view/${randomUUID()}`;
+    let link: string;
+    try {
+      link = buildFrontendUrl(`checklist/view/${randomUUID()}`);
+    } catch (error: any) {
+      console.error(`Shareable link not generated: ${error?.message}`);
+      throw new ServiceUnavailableException(
+        'Shareable links are unavailable: the frontend URL is not configured on the server.',
+      );
+    }
     checklist.settings = { ...checklist.settings, shareableLink: link } as any;
     await checklist.save();
 

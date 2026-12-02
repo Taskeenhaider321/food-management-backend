@@ -3,6 +3,7 @@ import * as nodemailer from 'nodemailer';
 import * as ejs from 'ejs';
 import * as path from 'path';
 import * as fs from 'fs';
+import { buildFrontendUrl } from '../config/frontend-url';
 
 @Injectable()
 export class EmailService {
@@ -32,10 +33,22 @@ export class EmailService {
     username: string,
     password: string,
   ): Promise<void> {
+    // Credentials must still reach the user, so a misconfigured FRONTEND_URL
+    // drops the sign-in button instead of linking to a wrong/localhost URL.
+    let signInUrl: string | null = null;
+    try {
+      signInUrl = buildFrontendUrl('signin', { username });
+    } catch (error: any) {
+      console.error(
+        `Registration email sent without sign-in link: ${error?.message}`,
+      );
+    }
+
     const html = this.renderTemplate('registrationConfirmation', {
       name,
       username,
       password,
+      signInUrl,
     });
 
     const mailOptions = {
