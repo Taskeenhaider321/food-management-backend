@@ -1,7 +1,9 @@
 import {
   buildFrontendUrl,
+  currentRequestOrigin,
   FrontendUrlConfigError,
   LOCAL_DEV_FRONTEND_URL,
+  requestOriginMiddleware,
   resolveFrontendBaseUrl,
 } from './frontend-url';
 
@@ -111,5 +113,48 @@ describe('buildFrontendUrl', () => {
       true,
     );
     expect(new URL(url).searchParams.get('username')).toBe('a&b=c d/é');
+  });
+});
+
+describe('request Origin fallback (no FRONTEND_URL)', () => {
+  const STAGING = 'https://staging.fsq360.test';
+
+  it.each(['production', 'staging', '', undefined])(
+    'uses the calling frontend origin when NODE_ENV=%p',
+    (NODE_ENV) => {
+      expect(resolveFrontendBaseUrl({ NODE_ENV }, `${STAGING}/`)).toBe(STAGING);
+    },
+  );
+
+  it('prefers FRONTEND_URL over the request origin', () => {
+    expect(
+      resolveFrontendBaseUrl(
+        { NODE_ENV: 'production', FRONTEND_URL: 'https://app.fsq360.test' },
+        STAGING,
+      ),
+    ).toBe('https://app.fsq360.test');
+  });
+
+  it.each(['http://localhost:3000', 'http://127.0.0.1:3000', 'not-a-url'])(
+    'rejects origin %p on a deployed server',
+    (origin) => {
+      expect(() => resolveFrontendBaseUrl({}, origin)).toThrow(
+        FrontendUrlConfigError,
+      );
+    },
+  );
+
+  it('picks the origin up from request headers via the middleware', () => {
+    const seen: (string | undefined)[] = [];
+    const capture = () => seen.push(currentRequestOrigin());
+    requestOriginMiddleware({ headers: { origin: STAGING } }, {}, capture);
+    requestOriginMiddleware(
+      { headers: { referer: `${STAGING}/admin/companies?x=1` } },
+      {},
+      capture,
+    );
+    requestOriginMiddleware({ headers: { origin: 'null' } }, {}, capture);
+    expect(seen).toEqual([STAGING, STAGING, undefined]);
+    expect(currentRequestOrigin()).toBeUndefined(); // not leaked outside
   });
 });

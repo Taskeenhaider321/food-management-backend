@@ -3,19 +3,31 @@ import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 import { json, urlencoded } from 'express';
-import { resolveFrontendBaseUrl } from './config/frontend-url';
+import {
+  requestOriginMiddleware,
+  resolveFrontendBaseUrl,
+} from './config/frontend-url';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   console.log('AppModule loaded successfully.');
 
-  // Surface a bad FRONTEND_URL at deploy time rather than on the first
-  // invitation email. Emails with links are refused while it is invalid.
-  try {
-    console.log(`Frontend URL for email links: ${resolveFrontendBaseUrl()}`);
-  } catch (error: any) {
-    console.error(
-      `CONFIG ERROR: ${error?.message} Invitation emails and shareable links are disabled until this is fixed.`,
+  // Email links fall back to the calling frontend's Origin when FRONTEND_URL
+  // is not set, so the origin must be captured for every request.
+  app.use(requestOriginMiddleware);
+
+  if ((process.env.FRONTEND_URL || '').trim()) {
+    // Surface a bad FRONTEND_URL at deploy time, not on the first email.
+    try {
+      console.log(`Frontend URL for email links: ${resolveFrontendBaseUrl()}`);
+    } catch (error: any) {
+      console.error(
+        `CONFIG ERROR: ${error?.message} Invitation emails and shareable links are disabled until this is fixed.`,
+      );
+    }
+  } else {
+    console.log(
+      'FRONTEND_URL not set: email links will use the Origin of the frontend that made the request.',
     );
   }
 
