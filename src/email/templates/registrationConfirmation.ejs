@@ -98,8 +98,9 @@
           <li><strong>Temporary Password:</strong> <%= password %></li>
         </ul>
 
+        <% if (signInUrl) { %>
         <p>To log in, please click the button below:</p>
-        <a href="https://fs-demo.vercel.app/login" class="button"
+        <a href="<%= signInUrl %>" class="button"
           >Click Here to Login</a
         >
 
@@ -107,6 +108,12 @@
           Please log in using the link above and change your password at your
           earliest convenience.
         </p>
+        <% } else { %>
+        <p>
+          Please sign in to FSQ360 and change your password at your earliest
+          convenience.
+        </p>
+        <% } %>
 
         <p>
           Thank you for choosing FSQ360 – we look forward to supporting your

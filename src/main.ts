@@ -3,10 +3,21 @@ import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 import { json, urlencoded } from 'express';
+import { resolveFrontendBaseUrl } from './config/frontend-url';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   console.log('AppModule loaded successfully.');
+
+  // Surface a bad FRONTEND_URL at deploy time rather than on the first
+  // invitation email. Emails with links are refused while it is invalid.
+  try {
+    console.log(`Frontend URL for email links: ${resolveFrontendBaseUrl()}`);
+  } catch (error: any) {
+    console.error(
+      `CONFIG ERROR: ${error?.message} Invitation emails and shareable links are disabled until this is fixed.`,
+    );
+  }
 
   // Rich-text product/HACCP payloads can include images; raise default 100kb limit.
   app.use(json({ limit: '25mb' }));

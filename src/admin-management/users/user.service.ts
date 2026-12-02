@@ -14,6 +14,7 @@ import * as CryptoJS from 'crypto-js';
 import { createHash, randomBytes } from 'crypto';
 import * as jwt from 'jsonwebtoken';
 import { EmailService } from '../../email/email.service';
+import { resolveFrontendBaseUrl } from '../../config/frontend-url';
 import { AuthorizationService } from '../../rbac/authorization.service';
 import { RbacService } from '../../rbac/rbac.service';
 import {
@@ -333,17 +334,6 @@ export class UserService {
     return Number.isFinite(n) && n > 0 ? n : 72;
   }
 
-  private frontendBaseUrl(): string {
-    const url = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
-    if (!url) {
-      console.warn(
-        'FRONTEND_URL is not set; invitation links will point to http://localhost:3000',
-      );
-      return 'http://localhost:3000';
-    }
-    return url;
-  }
-
   /**
    * Issue a fresh single-use setup token for a user (invalidates any earlier
    * one) and email the invitation. Returns whether the email was sent.
@@ -360,6 +350,22 @@ export class UserService {
       return { emailSent: false, error: 'User has no email address' };
     }
 
+    // Resolve the frontend URL before issuing a token: if it is missing or
+    // invalid we must not email a broken/localhost link, and must not
+    // invalidate a previously issued (still valid) link either.
+    let base: string;
+    try {
+      base = resolveFrontendBaseUrl();
+    } catch (error: any) {
+      console.error(`Company admin invite not sent: ${error?.message}`);
+      return {
+        emailSent: false,
+        email: user.email,
+        error:
+          'the frontend URL is not configured on the server (FRONTEND_URL)',
+      };
+    }
+
     const token = randomBytes(32).toString('base64url');
     const ttlHours = this.passwordSetupTtlHours();
     await this.userModel.updateOne(
@@ -374,7 +380,6 @@ export class UserService {
       },
     );
 
-    const base = this.frontendBaseUrl();
     const company = user.companyId as any;
     try {
       await this.emailService.sendCompanyAdminInviteEmail({
