@@ -20,6 +20,7 @@ import {
 import { UpdateWorkRequestDto } from './dtos/update-work-request.dto';
 import { VerifyWorkRequestDto } from './dtos/verify-work-request.dto';
 import { v2 as cloudinary } from 'cloudinary';
+import { assertUploadedFilesWithinLimit } from '../../common/upload/upload-limits';
 import {
   buildVerificationChecklist,
   validateVerificationChecklist,
@@ -83,6 +84,7 @@ export class WorkRequestService {
     imageFiles: Express.Multer.File[],
     documentFiles: Express.Multer.File[],
   ) {
+    assertUploadedFilesWithinLimit([imageFiles, documentFiles]);
     const hasMachine = Boolean(dto.MachineId);
     const hasEquipment = Boolean(dto.EquipmentId);
     if (!hasMachine && !hasEquipment) {
@@ -254,6 +256,7 @@ export class WorkRequestService {
     completionImages: Express.Multer.File[],
     completionDocuments: Express.Multer.File[],
   ) {
+    assertUploadedFilesWithinLimit([completionImages, completionDocuments]);
     const mwr = await this.workRequestModel.findById(id);
     if (!mwr)
       throw new NotFoundException('Maintenance Work Request not found.');
@@ -414,6 +417,7 @@ export class WorkRequestService {
     imageFiles: Express.Multer.File[],
     documentFiles: Express.Multer.File[],
   ) {
+    assertUploadedFilesWithinLimit([imageFiles, documentFiles]);
     const mwr = await this.workRequestModel.findById(id);
     if (!mwr)
       throw new NotFoundException('Maintenance Work Request not found.');

@@ -19,6 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthenticatedOnly } from '../auth/decorators/authenticated-only.decorator';
 import { CloudinaryService } from './cloudinary.service';
+import { MAX_FILE_SIZE_LABEL } from '../common/upload/upload-limits';
 
 @ApiTags('Upload')
 @AuthenticatedOnly()
@@ -44,7 +45,7 @@ export class CloudinaryUploadController {
         file: {
           type: 'string',
           format: 'binary',
-          description: 'Any file type (images, PDFs, etc.)',
+          description: `Any file type (images, PDFs, etc.), at most ${MAX_FILE_SIZE_LABEL}`,
         },
       },
     },
@@ -70,6 +71,10 @@ export class CloudinaryUploadController {
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description: 'No file provided',
+  })
+  @ApiResponse({
+    status: HttpStatus.PAYLOAD_TOO_LARGE,
+    description: `File is larger than ${MAX_FILE_SIZE_LABEL} (code FILE_TOO_LARGE); nothing is stored`,
   })
   @UseInterceptors(FileInterceptor('file'))
   async uploadToCloudinary(@UploadedFile() file?: Express.Multer.File) {

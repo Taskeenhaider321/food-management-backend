@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { v2 as cloudinary } from 'cloudinary';
+import { assertUploadedFilesWithinLimit } from '../common/upload/upload-limits';
 
 @Injectable()
 export class CloudinaryService {
@@ -72,7 +73,13 @@ export class CloudinaryService {
     }
   }
 
+  /**
+   * Store a user-uploaded file. Rejects files over the global per-file limit
+   * before contacting Cloudinary (multer already enforces it; this is a
+   * backstop for callers that bypass the shared multer options).
+   */
   async uploadFile(file: Express.Multer.File): Promise<string> {
+    assertUploadedFilesWithinLimit(file);
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         { resource_type: 'auto' },

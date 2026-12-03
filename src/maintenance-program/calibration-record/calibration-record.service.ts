@@ -19,6 +19,7 @@ import {
   safePdfFileName,
 } from '../../common/branded-pdf.util';
 import { v2 as cloudinary } from 'cloudinary';
+import { assertUploadedFilesWithinLimit } from '../../common/upload/upload-limits';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import axios from 'axios';
 
@@ -159,6 +160,7 @@ export class CalibrationRecordService {
     },
   ) {
     const uploads = files ?? {};
+    assertUploadedFilesWithinLimit(uploads);
     const equipment = await this.equipmentModel.findById(equipmentId);
     if (!equipment) throw new NotFoundException('Equipment not found');
 

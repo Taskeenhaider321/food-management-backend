@@ -19,6 +19,7 @@ import {
   validateVerificationChecklist,
 } from '../common/maintenance-verification.util';
 import { v2 as cloudinary } from 'cloudinary';
+import { assertUploadedFilesWithinLimit } from '../../common/upload/upload-limits';
 
 import { assertAssetBelongsToUserCompany } from '../common/maintenance-tenant.util';
 
@@ -79,6 +80,7 @@ export class PreventiveMaintenanceService {
     dto: CreatePreventiveMaintenanceDto,
     imageFile?: Express.Multer.File,
   ) {
+    assertUploadedFilesWithinLimit(imageFile);
     const machine = await this.machineryModel.findById(dto.machineId);
     if (!machine) throw new NotFoundException('Machine not found');
 
@@ -136,6 +138,7 @@ export class PreventiveMaintenanceService {
     dto: UpdatePreventiveMaintenanceDto,
     imageFile?: Express.Multer.File,
   ) {
+    assertUploadedFilesWithinLimit(imageFile);
     const record = await this.getEditableRecord(id);
 
     if (dto.dateType) record.dateType = dto.dateType;
