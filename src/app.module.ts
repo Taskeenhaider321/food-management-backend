@@ -59,6 +59,8 @@ import { ProcessesModule } from './food-safety/processes/processes.module';
 import { ProductModule } from './food-safety/product/product.module';
 // Cloudinary
 import { CloudinaryModule } from './cloudinary/cloudinary.module';
+// Uploads: global 2 MB per-file limit for every multer interceptor
+import { UploadLimitsModule } from './common/upload/upload-limits.module';
 // Email
 import { EmailModule } from './email/email.module';
 // Auth & RBAC
@@ -68,6 +70,7 @@ import { RbacModule } from './rbac/rbac.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    UploadLimitsModule,
     MongooseModule.forRootAsync({
       useFactory: async () => ({
         uri: process.env.MONGODB_URI,
