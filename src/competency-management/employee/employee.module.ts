@@ -29,6 +29,20 @@ import {
   InternalAuditorSchema,
 } from '../../internal-audit/internal-auditor/schemas/internal-auditor.schema';
 import { PeopleService } from './people.service';
+import {
+  MonthlyTrainingPlan,
+  MonthlyTrainingPlanSchema,
+} from '../monthly-training-plan/schemas/monthly-training-plan.schema';
+import {
+  YearlyAuditingPlan,
+  YearlyAuditingPlanSchema,
+} from '../../internal-audit/yearly-auditing-plan/schemas/yearly-auditing-plan.schema';
+import {
+  MonthlyAuditingPlan,
+  MonthlyAuditingPlanSchema,
+} from '../../internal-audit/monthly-auditing-plan/schemas/monthly-auditing-plan.schema';
+import { RoleConversionController } from './role-conversion/role-conversion.controller';
+import { RoleConversionService } from './role-conversion/role-conversion.service';
 
 @Module({
   imports: [
@@ -43,11 +57,15 @@ import { PeopleService } from './people.service';
       { name: Training.name, schema: TrainingSchema },
       { name: Trainer.name, schema: TrainerSchema },
       { name: InternalAuditor.name, schema: InternalAuditorSchema },
+      // Read-only here: used to detect assignments a conversion would orphan.
+      { name: MonthlyTrainingPlan.name, schema: MonthlyTrainingPlanSchema },
+      { name: YearlyAuditingPlan.name, schema: YearlyAuditingPlanSchema },
+      { name: MonthlyAuditingPlan.name, schema: MonthlyAuditingPlanSchema },
     ]),
     CloudinaryModule,
   ],
-  controllers: [EmployeeController],
-  providers: [EmployeeService, PeopleService],
+  controllers: [EmployeeController, RoleConversionController],
+  providers: [EmployeeService, PeopleService, RoleConversionService],
   exports: [EmployeeService, PeopleService],
 })
 export class EmployeeModule {}
